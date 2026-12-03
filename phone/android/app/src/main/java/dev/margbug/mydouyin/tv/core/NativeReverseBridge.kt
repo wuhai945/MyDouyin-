@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.ProxyInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -14,6 +15,8 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -49,6 +52,37 @@ class NativeReverseBridge(
 ) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private var lastProxy: String? = null
+    /**
+     * The overseas proxy from the app's settings. The Go core applies it to its own HTTP client;
+     * TikTok and YouTube sign inside this WebView, so the page needs it too (ProxyController).
+     */
+    @Volatile private var webProxy: String = ""
+    private var appliedProxy: String? = null
+
+    /** Called when the settings' proxy changes; applied lazily on the next page load. */
+    fun setWebProxy(url: String) {
+        val next = url.trim()
+        if (next == webProxy) return
+        webProxy = next
+        appliedProxy = null
+        Handler(Looper.getMainLooper()).post { webView?.let(::applyProxy) }
+    }
+
+    /** Routes this process's WebViews through [webProxy] (API 29+); no-op below that. */
+    private fun applyProxy(view: WebView) {
+        if (Build.VERSION.SDK_INT < 29) return
+        val want = webProxy
+        if (appliedProxy == want) return
+        appliedProxy = want
+        val builder = ProxyConfig.Builder()
+        if (want.isNotEmpty()) {
+            val rule = if (want.startsWith("socks5://")) "socks://" + want.removePrefix("socks5://") else want
+            builder.addProxyRule(rule).addDirect()
+        }
+        runCatching {
+            ProxyController.getInstance().setProxyOverride(builder.build(), { it.run() }, {})
+        }.onFailure { appliedProxy = null }
+    }
     private var bridgeJob: Job? = null
     private val proxyCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
@@ -179,6 +213,7 @@ class NativeReverseBridge(
             // Many TV ROMs ship without a WebView provider.
             throw IllegalStateException("此电视系统没有可用的 WebView：${t.message}")
         }
+        applyProxy(view)
         if (pageUrl != url) {
             pageUrl = url
             pageReady = CompletableDeferred()

@@ -232,6 +232,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     core = CoreUi.Ready
                     launch { c.events(onConnected = { viewModelScope.launch { refreshCompanion() } }).collect(::onEvent) }
                     settings = runCatching { c.settings() }.getOrDefault(TvSettings())
+                    // The Go core proxies its own HTTP; TikTok/YouTube signing runs inside the
+                    // app's WebView, which needs the same proxy (NativeReverseBridge).
+                    bridge?.setWebProxy(settings.proxyUrl)
                     loadModes()
                     selectMode(settings.defaultMode)
                     refreshHistory()
@@ -897,7 +900,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSettings(transform: (TvSettings) -> TvSettings) {
         val c = client ?: return
         val next = transform(settings)
+        val proxyChanged = next.proxyUrl != settings.proxyUrl
         settings = next
+        if (proxyChanged) bridge?.setWebProxy(next.proxyUrl)
         viewModelScope.launch {
             runCatching { c.saveSettings(next) }.onSuccess { settings = it }.onFailure(::showError)
         }

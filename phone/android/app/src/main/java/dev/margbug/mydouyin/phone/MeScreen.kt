@@ -78,6 +78,23 @@ fun MeScreen(vm: AppViewModel) {
         ToggleRow("中英双语字幕", settings.subtitlesBilingual) { on -> vm.updateSettings { it.copy(subtitlesBilingual = on) } }
         ToggleRow("跳过片头片尾", settings.skipIntroOutro) { on -> vm.updateSettings { it.copy(skipIntroOutro = on) } }
 
+        SectionTitle("TikTok 地区")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+            listOf("US", "JP", "KR", "TW", "SG", "HK").forEach { region ->
+                val active = settings.tiktokRegion == region
+                Text(
+                    text = region,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (active) Color.White else TvColors.textDim,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) Color(0xFF25F4EE) else TvColors.surfaceHigh)
+                        .clickable { vm.updateSettings { it.copy(tiktokRegion = region) } }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
         SectionTitle("网络")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
