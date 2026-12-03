@@ -46,7 +46,7 @@ jobs:
           echo "$HOME/gradle/gradle-9.9.2/bin" >> "$GITHUB_PATH"
 
       - name: Go core (.so for arm64-v8a + armeabi-v7a)
-        run: ./scripts/build-android-phone-core.sh
+        run: bash ./scripts/build-android-phone-core.sh
 
       - name: Assemble debug APK
         working-directory: phone/android
