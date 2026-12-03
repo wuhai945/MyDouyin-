@@ -12,6 +12,9 @@ on:
       - "scripts/build-android-phone*.sh"
       - ".github/workflows/android-phone.yml"
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -59,13 +62,16 @@ jobs:
           path: phone/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      # GitHub's artifact CDN is very slow from mainland China; mirror the APK to a
-      # temporary host (72 h) so it can be pulled at full speed.
-      - name: Mirror APK (72h)
+      # GitHub's artifact CDN crawls from mainland China; also attach the APK to a
+      # release, which the ghfast.top mirror serves at full speed.
+      - name: Publish APK to the phone-apk release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK=$(ls phone/android/app/build/outputs/apk/debug/*universal*.apk | head -1)
           echo "apk: $APK ($(du -m "$APK" | cut -f1) MB)"
-          URL=$(curl -sS --retry 3 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@$APK" \
-                https://litterbox.catbox.moe/resources/internals/api.php)
-          echo "APK mirror: $URL" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "APK_MIRROR=$URL" >> "$GITHUB_ENV"
+          gh release delete phone-apk --yes --cleanup-tag 2>/dev/null || true
+          gh release create phone-apk "$APK#app-universal-debug.apk" \
+            --title "MyDouyin phone APK" \
+            --notes "built from ${GITHUB_SHA:0:7} on $(date -u +%F)"
+          echo "mirror: https://ghfast.top/https://github.com/${{ github.repository }}/releases/download/phone-apk/app-universal-debug.apk" | tee -a "$GITHUB_STEP_SUMMARY"
